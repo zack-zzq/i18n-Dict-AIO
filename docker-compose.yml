@@ -1,0 +1,53 @@
+services:
+  # -------------------------------------------------------
+  # PostgreSQL Database
+  # -------------------------------------------------------
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-i18n_dict}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -------------------------------------------------------
+  # Cron Worker — syncs Dict-Sqlite.db from GitHub releases
+  # -------------------------------------------------------
+  worker:
+    build: ./worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-i18n_dict}
+      SYNC_INTERVAL: ${SYNC_INTERVAL:-3600}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+  # -------------------------------------------------------
+  # WebUI — optional, enable with: --profile webui
+  # -------------------------------------------------------
+  webui:
+    build: ./webui
+    restart: unless-stopped
+    profiles:
+      - webui
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${WEBUI_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-i18n_dict}
+      PORT: 3000
+
+volumes:
+  pg_data:

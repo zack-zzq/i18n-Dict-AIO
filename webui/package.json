@@ -1,0 +1,14 @@
+{
+    "name": "i18n-dict-webui",
+    "version": "1.0.0",
+    "description": "WebUI for Minecraft i18n Dictionary",
+    "main": "server.js",
+    "scripts": {
+        "start": "node server.js",
+        "dev": "node server.js"
+    },
+    "dependencies": {
+        "express": "^4.21.2",
+        "pg": "^8.13.1"
+    }
+}

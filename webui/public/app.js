@@ -1,6 +1,7 @@
 /**
  * i18n-Dict AIO — Frontend Application
- * Handles search, pagination, stats, column filters, and keyboard shortcuts.
+ * Handles search, client-side filtering, pagination, stats, and keyboard shortcuts.
+ * All filtering and pagination happens locally on data fetched from the server.
  */
 
 (function () {
@@ -53,7 +54,12 @@
     let debounceTimer = null;
     let abortController = null;
 
-    // Filter state: { column: Set of selected values } — only columns with active filters are present
+    // All rows from the last server search (full dataset for current query)
+    let allSearchResults = [];
+    // Rows after applying local column filters
+    let filteredResults = [];
+
+    // Filter state: { column: Set of selected values }
     let activeFilters = {};
 
     // Current filter dropdown state
@@ -61,7 +67,6 @@
         column: null,
         allValues: [],    // [{value, count}]
         selected: new Set(),
-        loading: false,
     };
 
     // --- Init ---
@@ -84,7 +89,7 @@
     pageSizeSelect.addEventListener("change", () => {
         currentPageSize = parseInt(pageSizeSelect.value, 10);
         currentPage = 1;
-        performSearch();
+        renderCurrentPage();
     });
 
     // Keyboard shortcut: "/" to focus search
@@ -112,17 +117,12 @@
     });
 
     // --- Filter: close dropdown on outside click ---
-    // Use mousedown so it fires before any focus changes
     document.addEventListener("mousedown", (e) => {
         if (!isFilterDropdownOpen()) return;
-        // If click target is inside the dropdown, do nothing
         if (filterDropdown.contains(e.target)) return;
-        // If the target was detached from the DOM (e.g. re-render removed it),
-        // it was originally inside the dropdown — do NOT close
+        // If target was detached from DOM by a re-render, it was inside the dropdown
         if (!document.body.contains(e.target)) return;
-        // If click is on a filter button, let the filter-btn handler deal with it
         if (e.target.closest(".filter-btn")) return;
-        // Otherwise close
         closeFilterDropdown();
     });
 
@@ -186,7 +186,7 @@
         updateFilterBtnStates();
         updateActiveFiltersBar();
         currentPage = 1;
-        performSearch();
+        applyLocalFilters();
     });
 
     // --- API calls ---
@@ -218,6 +218,8 @@
             resultsSection.style.display = "none";
             emptyState.style.display = "none";
             searchHint.style.display = "";
+            allSearchResults = [];
+            filteredResults = [];
             return;
         }
 
@@ -230,25 +232,23 @@
         searchSpinner.classList.add("active");
 
         try {
-            const params = new URLSearchParams({
-                q: currentQuery,
-                page: currentPage,
-                pageSize: currentPageSize,
-            });
-
-            // Add active filters to params
-            for (const [col, values] of Object.entries(activeFilters)) {
-                if (values && values.size > 0) {
-                    params.set("filter_" + col, JSON.stringify([...values]));
-                }
-            }
+            const params = new URLSearchParams({ q: currentQuery });
 
             const resp = await fetch(`/api/search?${params}`, {
                 signal: abortController.signal,
             });
             const data = await resp.json();
 
-            renderResults(data);
+            // Store all results locally
+            allSearchResults = data.data || [];
+
+            // Reset filters on new search
+            activeFilters = {};
+            updateFilterBtnStates();
+            updateActiveFiltersBar();
+
+            currentPage = 1;
+            applyLocalFilters();
         } catch (err) {
             if (err.name !== "AbortError") {
                 console.error("Search error:", err);
@@ -258,50 +258,61 @@
         }
     }
 
-    async function loadFilterValues(column) {
-        try {
-            const params = new URLSearchParams({ column });
-            if (currentQuery) {
-                params.set("q", currentQuery);
-            }
-            // Include other active filters so the values are contextual
-            for (const [col, values] of Object.entries(activeFilters)) {
-                if (col !== column && values && values.size > 0) {
-                    params.set("filter_" + col, JSON.stringify([...values]));
+    // --- Local filtering ---
+
+    function applyLocalFilters() {
+        const filterEntries = Object.entries(activeFilters);
+        if (filterEntries.length === 0) {
+            filteredResults = allSearchResults;
+        } else {
+            filteredResults = allSearchResults.filter(row => {
+                for (const [col, values] of filterEntries) {
+                    if (!values.has(row[col])) return false;
                 }
-            }
-            const resp = await fetch(`/api/filter-values?${params}`);
-            const data = await resp.json();
-            return data.values || [];
-        } catch (err) {
-            console.error("Failed to load filter values:", err);
-            return [];
+                return true;
+            });
         }
+        renderCurrentPage();
     }
 
     // --- Rendering ---
 
-    function renderResults(data) {
-        const { data: rows, total, totalCapped, page, pageSize } = data;
-
-        if (total === 0) {
+    function renderCurrentPage() {
+        if (allSearchResults.length === 0) {
             resultsSection.style.display = "none";
-            emptyState.style.display = "";
+            emptyState.style.display = currentQuery ? "" : "none";
             return;
         }
 
         emptyState.style.display = "none";
         resultsSection.style.display = "";
 
-        // Count
-        const start = (page - 1) * pageSize + 1;
-        const end = Math.min(page * pageSize, total);
-        const totalText = totalCapped ? `${formatNumber(total - 1)}+` : formatNumber(total);
-        resultsCount.textContent = `显示 ${formatNumber(start)}–${formatNumber(end)}，共 ${totalText} 条结果`;
+        const total = filteredResults.length;
+        const totalPages = Math.ceil(total / currentPageSize) || 1;
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const start = total > 0 ? (currentPage - 1) * currentPageSize + 1 : 0;
+        const end = Math.min(currentPage * currentPageSize, total);
+
+        if (total > 0) {
+            const filterActive = Object.keys(activeFilters).length > 0;
+            const suffix = filterActive
+                ? `（原始 ${formatNumber(allSearchResults.length)} 条）`
+                : '';
+            resultsCount.textContent =
+                `显示 ${formatNumber(start)}–${formatNumber(end)}，共 ${formatNumber(total)} 条结果${suffix}`;
+        } else {
+            resultsCount.textContent =
+                `共 0 条结果（已筛选，原始结果 ${formatNumber(allSearchResults.length)} 条）`;
+        }
 
         // Table body — build all HTML in one pass, single innerHTML write
+        const pageRows = filteredResults.slice(
+            (currentPage - 1) * currentPageSize,
+            currentPage * currentPageSize
+        );
         const htmlParts = [];
-        for (const row of rows) {
+        for (const row of pageRows) {
             htmlParts.push(
                 '<tr><td class="cell-origin">', escapeHtml(row.origin_name),
                 '</td><td class="cell-trans">', escapeHtml(row.trans_name),
@@ -314,7 +325,7 @@
         resultsBody.innerHTML = htmlParts.join('');
 
         // Pagination
-        renderPagination(total, page, pageSize);
+        renderPagination(total, currentPage, currentPageSize);
     }
 
     function renderPagination(total, page, pageSize) {
@@ -351,7 +362,7 @@
         if (!disabled && !active) {
             btn.addEventListener("click", () => {
                 currentPage = targetPage;
-                performSearch();
+                renderCurrentPage();
                 window.scrollTo({ top: 0, behavior: "smooth" });
             });
         }
@@ -381,13 +392,11 @@
         return filterDropdown.style.display !== "none";
     }
 
-    async function openFilterDropdown(column, anchorBtn) {
+    function openFilterDropdown(column, anchorBtn) {
         // Close any existing dropdown
         closeFilterDropdown();
 
         filterState.column = column;
-        filterState.loading = true;
-        filterState.allValues = [];
         filterState.selected = new Set(activeFilters[column] || []);
 
         // Set title
@@ -396,8 +405,20 @@
         // Clear search
         filterSearchInput.value = "";
 
-        // Show loading state
-        filterOptionsList.innerHTML = '<div class="filter-options-loading">加载中</div>';
+        // Extract unique values from ALL search results (locally, instant)
+        const valueCounts = {};
+        for (const row of allSearchResults) {
+            const val = row[column] || "";
+            valueCounts[val] = (valueCounts[val] || 0) + 1;
+        }
+        filterState.allValues = Object.entries(valueCounts)
+            .map(([value, count]) => ({ value, count }))
+            .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+
+        // If no active filter for this column, select all by default
+        if (!activeFilters[column]) {
+            filterState.selected = new Set(filterState.allValues.map(v => v.value));
+        }
 
         // Position & show
         positionDropdown(anchorBtn);
@@ -405,16 +426,6 @@
 
         // Focus search
         setTimeout(() => filterSearchInput.focus(), 50);
-
-        // Load values
-        const values = await loadFilterValues(column);
-        filterState.allValues = values;
-        filterState.loading = false;
-
-        // If no active filter for this column, select all by default
-        if (!activeFilters[column] || activeFilters[column].size === 0) {
-            filterState.selected = new Set(values.map(v => v.value));
-        }
 
         renderFilterOptions();
     }
@@ -455,17 +466,12 @@
             !searchTerm || item.value.toLowerCase().includes(searchTerm)
         );
 
-        if (filterState.loading) {
-            filterOptionsList.innerHTML = '<div class="filter-options-loading">加载中</div>';
-            return;
-        }
-
         if (filtered.length === 0) {
             filterOptionsList.innerHTML = '<div class="filter-options-empty">没有匹配的值</div>';
             return;
         }
 
-        // Batch build filter options with DocumentFragment
+        // Batch build with DocumentFragment
         const frag = document.createDocumentFragment();
         for (const item of filtered) {
             const label = document.createElement("label");
@@ -504,17 +510,23 @@
         const column = filterState.column;
         if (!column) return;
 
-        const allCount = filterState.allValues.length;
-        const selectedCount = filterState.selected.size;
+        const searchTerm = filterSearchInput.value.trim().toLowerCase();
 
-        // If all are selected, treat as no filter
-        if (selectedCount >= allCount) {
+        // Key behavior: only VISIBLE items (matching dropdown search) and CHECKED count.
+        // This way, user can type a search term and click Apply to filter by it.
+        const effectiveSelected = new Set();
+        for (const item of filterState.allValues) {
+            const isVisible = !searchTerm || item.value.toLowerCase().includes(searchTerm);
+            if (isVisible && filterState.selected.has(item.value)) {
+                effectiveSelected.add(item.value);
+            }
+        }
+
+        // All values selected = no filter; otherwise store selection (including empty = show nothing)
+        if (effectiveSelected.size >= filterState.allValues.length) {
             delete activeFilters[column];
-        } else if (selectedCount === 0) {
-            // Keep as empty selection — will return 0 results for this column
-            activeFilters[column] = new Set();
         } else {
-            activeFilters[column] = new Set(filterState.selected);
+            activeFilters[column] = effectiveSelected;
         }
 
         updateFilterBtnStates();
@@ -522,7 +534,7 @@
         closeFilterDropdown();
 
         currentPage = 1;
-        performSearch();
+        applyLocalFilters();
     }
 
     function clearColumnFilter(column) {
@@ -531,13 +543,13 @@
         updateFilterBtnStates();
         updateActiveFiltersBar();
         currentPage = 1;
-        performSearch();
+        applyLocalFilters();
     }
 
     function updateFilterBtnStates() {
         document.querySelectorAll(".filter-btn").forEach(btn => {
             const col = btn.dataset.column;
-            if (activeFilters[col] && activeFilters[col].size >= 0) {
+            if (col in activeFilters) {
                 btn.classList.add("active");
             } else {
                 btn.classList.remove("active");
@@ -564,9 +576,11 @@
             chipLabel.textContent = label;
 
             const chipText = document.createTextNode(
-                count <= 3
-                    ? `: ${[...values].join(", ")}`
-                    : `: ${count} 项已选`
+                count === 0
+                    ? `: (空选择)`
+                    : count <= 3
+                        ? `: ${[...values].join(", ")}`
+                        : `: ${count} 项已选`
             );
 
             const removeBtn = document.createElement("button");

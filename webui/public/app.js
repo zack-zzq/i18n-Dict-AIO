@@ -63,7 +63,6 @@
         selected: new Set(),
         loading: false,
     };
-    let filterOverlay = null;
 
     // --- Init ---
     loadStats();
@@ -112,11 +111,29 @@
         if (!searchInput.value) searchKbd.style.display = "";
     });
 
+    // --- Filter: close dropdown on outside click ---
+    // Use mousedown so it fires before any focus changes
+    document.addEventListener("mousedown", (e) => {
+        if (!isFilterDropdownOpen()) return;
+        // If click is inside the dropdown, do nothing
+        if (filterDropdown.contains(e.target)) return;
+        // If click is on a filter button, let the filter-btn handler deal with it
+        if (e.target.closest(".filter-btn")) return;
+        // Otherwise close
+        closeFilterDropdown();
+    });
+
+    // Prevent clicks inside dropdown from bubbling to document
+    filterDropdown.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+    });
+
     // --- Filter button clicks (event delegation) ---
     document.addEventListener("click", (e) => {
         const filterBtn = e.target.closest(".filter-btn");
         if (filterBtn) {
             e.stopPropagation();
+            e.preventDefault();
             const column = filterBtn.dataset.column;
             if (isFilterDropdownOpen() && filterState.column === column) {
                 closeFilterDropdown();
@@ -383,12 +400,6 @@
         positionDropdown(anchorBtn);
         filterDropdown.style.display = "flex";
 
-        // Create overlay
-        filterOverlay = document.createElement("div");
-        filterOverlay.className = "filter-overlay";
-        filterOverlay.addEventListener("click", closeFilterDropdown);
-        document.body.appendChild(filterOverlay);
-
         // Focus search
         setTimeout(() => filterSearchInput.focus(), 50);
 
@@ -433,10 +444,6 @@
     function closeFilterDropdown() {
         filterDropdown.style.display = "none";
         filterState.column = null;
-        if (filterOverlay) {
-            filterOverlay.remove();
-            filterOverlay = null;
-        }
     }
 
     function renderFilterOptions() {

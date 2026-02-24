@@ -88,6 +88,7 @@ app.get("/api/search", async (req, res) => {
         }
 
         const likePattern = `%${q}%`;
+        const startsWithPattern = `${q}%`;
 
         // Build WHERE clause
         let whereParts = [
@@ -105,30 +106,30 @@ app.get("/api/search", async (req, res) => {
         const whereClause = whereParts.join(" AND ");
         const nextIdx = filters.nextParamIndex;
 
-        // Count total matches
-        const countResult = await pool.query(
-            `SELECT COUNT(*) AS total FROM dict WHERE ${whereClause}`,
-            queryParams
-        );
-        const total = parseInt(countResult.rows[0].total, 10);
-
-        // Fetch page of results, ordered by similarity
+        // Single combined query: data + total count via window function
+        // Uses cheap CASE-WHEN relevance ranking instead of expensive similarity()
         const dataResult = await pool.query(
-            `SELECT id, origin_name, trans_name, modid, key, version, curseforge
-       FROM dict
-       WHERE ${whereClause}
-       ORDER BY
-         GREATEST(
-           similarity(origin_name, $${nextIdx}),
-           similarity(trans_name, $${nextIdx})
-         ) DESC,
-         id ASC
-       LIMIT $${nextIdx + 1} OFFSET $${nextIdx + 2}`,
-            [...queryParams, q, pageSize, offset]
+            `SELECT id, origin_name, trans_name, modid, key, version, curseforge,
+                    COUNT(*) OVER() AS _total
+             FROM dict
+             WHERE ${whereClause}
+             ORDER BY
+               CASE
+                 WHEN origin_name ILIKE $${nextIdx} OR trans_name ILIKE $${nextIdx} THEN 0
+                 WHEN origin_name ILIKE $${nextIdx + 1} OR trans_name ILIKE $${nextIdx + 1} THEN 1
+                 ELSE 2
+               END,
+               id ASC
+             LIMIT $${nextIdx + 2} OFFSET $${nextIdx + 3}`,
+            [...queryParams, startsWithPattern, likePattern, pageSize, offset]
         );
+
+        const total = dataResult.rows.length > 0 ? parseInt(dataResult.rows[0]._total, 10) : 0;
+        // Remove _total from each row before sending to client
+        const rows = dataResult.rows.map(({ _total, ...row }) => row);
 
         res.json({
-            data: dataResult.rows,
+            data: rows,
             total,
             page,
             pageSize,

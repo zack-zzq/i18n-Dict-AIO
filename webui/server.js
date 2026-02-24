@@ -22,10 +22,11 @@ const pool = new Pool({
     max: 10,
 });
 
-// Serve static files with cache headers (1 hour)
+// Serve static files (etag for cache validation, no aggressive caching)
 app.use(express.static(path.join(__dirname, "public"), {
-    maxAge: '1h',
     etag: true,
+    lastModified: true,
+    maxAge: 0,
 }));
 
 /**

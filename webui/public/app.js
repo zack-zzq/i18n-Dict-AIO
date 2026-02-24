@@ -279,19 +279,19 @@
         const end = Math.min(page * pageSize, total);
         resultsCount.textContent = `显示 ${formatNumber(start)}–${formatNumber(end)}，共 ${formatNumber(total)} 条结果`;
 
-        // Table body
-        resultsBody.innerHTML = "";
+        // Table body — build all HTML in one pass, single innerHTML write
+        const htmlParts = [];
         for (const row of rows) {
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-        <td class="cell-origin">${escapeHtml(row.origin_name)}</td>
-        <td class="cell-trans">${escapeHtml(row.trans_name)}</td>
-        <td class="cell-modid">${escapeHtml(row.modid)}</td>
-        <td class="cell-key hide-mobile" title="${escapeHtml(row.key)}">${escapeHtml(row.key)}</td>
-        <td class="cell-version"><span class="version-badge">${escapeHtml(row.version)}</span></td>
-      `;
-            resultsBody.appendChild(tr);
+            htmlParts.push(
+                '<tr><td class="cell-origin">', escapeHtml(row.origin_name),
+                '</td><td class="cell-trans">', escapeHtml(row.trans_name),
+                '</td><td class="cell-modid">', escapeHtml(row.modid),
+                '</td><td class="cell-key hide-mobile" title="', escapeHtml(row.key), '">', escapeHtml(row.key),
+                '</td><td class="cell-version"><span class="version-badge">', escapeHtml(row.version),
+                '</span></td></tr>'
+            );
         }
+        resultsBody.innerHTML = htmlParts.join('');
 
         // Pagination
         renderPagination(total, page, pageSize);
@@ -455,7 +455,8 @@
             return;
         }
 
-        filterOptionsList.innerHTML = "";
+        // Batch build filter options with DocumentFragment
+        const frag = document.createDocumentFragment();
         for (const item of filtered) {
             const label = document.createElement("label");
             label.className = "filter-option";
@@ -483,8 +484,10 @@
             label.appendChild(checkbox);
             label.appendChild(textSpan);
             label.appendChild(countSpan);
-            filterOptionsList.appendChild(label);
+            frag.appendChild(label);
         }
+        filterOptionsList.innerHTML = "";
+        filterOptionsList.appendChild(frag);
     }
 
     function applyFilter() {
@@ -573,10 +576,12 @@
 
     // --- Utilities ---
 
+    // Lookup table for HTML escape — avoids creating a DOM element per call
+    const _escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    const _escapeRe = /[&<>"']/g;
     function escapeHtml(str) {
-        const div = document.createElement("div");
-        div.textContent = str || "";
-        return div.innerHTML;
+        if (!str) return '';
+        return String(str).replace(_escapeRe, ch => _escapeMap[ch]);
     }
 
     function formatNumber(n) {

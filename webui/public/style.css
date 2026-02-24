@@ -4,7 +4,9 @@
    =================================================================== */
 
 /* --- Reset & Base --- */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -33,7 +35,7 @@
   --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 48px rgba(0, 0, 0, 0.5);
   --transition: 0.2s ease;
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 }
 
 html {
@@ -55,6 +57,7 @@ a {
   text-decoration: none;
   transition: color var(--transition);
 }
+
 a:hover {
   color: var(--accent-secondary);
   text-decoration: underline;
@@ -75,8 +78,8 @@ a:hover {
   position: fixed;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
   background-size: 64px 64px;
   pointer-events: none;
   z-index: 0;
@@ -120,6 +123,7 @@ a:hover {
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
+
 .logo h1 .accent {
   color: var(--accent);
 }
@@ -151,14 +155,17 @@ a:hover {
   white-space: nowrap;
   transition: border-color var(--transition);
 }
+
 .stat-chip:hover {
   border-color: var(--border-hover);
 }
+
 .stat-chip svg {
   width: 14px;
   height: 14px;
   opacity: 0.6;
 }
+
 .stat-chip span {
   color: var(--text-primary);
   font-weight: 600;
@@ -180,6 +187,7 @@ a:hover {
   transition: border-color var(--transition), box-shadow var(--transition);
   backdrop-filter: blur(12px);
 }
+
 .search-box:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-glow), var(--shadow);
@@ -192,6 +200,7 @@ a:hover {
   flex-shrink: 0;
   transition: color var(--transition);
 }
+
 .search-box:focus-within .search-icon {
   color: var(--accent);
 }
@@ -206,6 +215,7 @@ a:hover {
   padding: 1rem 0.85rem;
   outline: none;
 }
+
 .search-box input::placeholder {
   color: var(--text-muted);
 }
@@ -236,11 +246,15 @@ a:hover {
   margin-right: 0.5rem;
   flex-shrink: 0;
 }
+
 .search-spinner.active {
   display: block;
 }
+
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .search-hint {
@@ -254,9 +268,17 @@ a:hover {
 .results-section {
   animation: fadeIn 0.3s ease;
 }
+
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .results-header {
@@ -273,10 +295,12 @@ a:hover {
   align-items: center;
   gap: 0.4rem;
 }
+
 .page-size-select label {
   color: var(--text-muted);
   font-size: 0.8rem;
 }
+
 .page-size-select select {
   background: var(--bg-card);
   color: var(--text-primary);
@@ -288,6 +312,7 @@ a:hover {
   outline: none;
   cursor: pointer;
 }
+
 .page-size-select select:focus {
   border-color: var(--accent);
 }
@@ -333,9 +358,11 @@ a:hover {
 .results-table tbody tr {
   transition: background var(--transition);
 }
+
 .results-table tbody tr:hover {
   background: rgba(88, 166, 255, 0.04);
 }
+
 .results-table tbody tr:last-child td {
   border-bottom: none;
 }
@@ -344,14 +371,17 @@ a:hover {
   color: var(--text-primary);
   font-weight: 500;
 }
+
 .cell-trans {
   color: var(--green);
 }
+
 .cell-modid {
   color: var(--purple);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   font-size: 0.82rem;
 }
+
 .cell-key {
   color: var(--text-muted);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
@@ -361,9 +391,11 @@ a:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .cell-version {
   white-space: nowrap;
 }
+
 .version-badge {
   display: inline-block;
   padding: 0.15rem 0.5rem;
@@ -397,20 +429,24 @@ a:hover {
   flex-shrink: 0;
   position: relative;
 }
+
 .filter-btn svg {
   width: 12px;
   height: 12px;
 }
+
 .filter-btn:hover {
   color: var(--accent);
   background: var(--accent-glow);
   border-color: rgba(88, 166, 255, 0.2);
 }
+
 .filter-btn.active {
   color: var(--accent);
   background: var(--accent-glow);
   border-color: var(--accent);
 }
+
 .filter-btn.active::after {
   content: '';
   position: absolute;
@@ -438,22 +474,26 @@ a:hover {
   flex-wrap: wrap;
   animation: fadeIn 0.2s ease;
 }
-.active-filters-bar > svg {
+
+.active-filters-bar>svg {
   color: var(--accent);
   flex-shrink: 0;
   opacity: 0.7;
 }
-.active-filters-bar > span {
+
+.active-filters-bar>span {
   white-space: nowrap;
   color: var(--text-secondary);
   font-weight: 500;
 }
+
 .active-filters-list {
   display: flex;
   gap: 0.35rem;
   flex-wrap: wrap;
   flex: 1;
 }
+
 .active-filter-chip {
   display: inline-flex;
   align-items: center;
@@ -468,10 +508,12 @@ a:hover {
   cursor: default;
   transition: all var(--transition);
 }
+
 .active-filter-chip .chip-label {
   font-weight: 600;
   color: var(--accent);
 }
+
 .active-filter-chip .chip-remove {
   display: inline-flex;
   align-items: center;
@@ -488,10 +530,12 @@ a:hover {
   border-radius: 50%;
   transition: all var(--transition);
 }
+
 .active-filter-chip .chip-remove:hover {
   background: rgba(88, 166, 255, 0.2);
   color: #fff;
 }
+
 .clear-all-filters-btn {
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.04);
@@ -504,6 +548,7 @@ a:hover {
   transition: all var(--transition);
   white-space: nowrap;
 }
+
 .clear-all-filters-btn:hover {
   background: rgba(255, 100, 100, 0.1);
   border-color: rgba(255, 100, 100, 0.2);
@@ -519,15 +564,23 @@ a:hover {
   background: var(--bg-secondary);
   border: 1px solid var(--border-hover);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0,0,0,0.3);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(16px);
   display: flex;
   flex-direction: column;
   animation: filterDropdownIn 0.18s ease;
 }
+
 @keyframes filterDropdownIn {
-  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .filter-dropdown-header {
@@ -537,11 +590,13 @@ a:hover {
   padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--border-color);
 }
+
 .filter-dropdown-title {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-primary);
 }
+
 .filter-dropdown-close {
   display: inline-flex;
   align-items: center;
@@ -556,6 +611,7 @@ a:hover {
   border-radius: var(--radius-sm);
   transition: all var(--transition);
 }
+
 .filter-dropdown-close:hover {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
@@ -573,13 +629,16 @@ a:hover {
   border-radius: var(--radius-sm);
   transition: border-color var(--transition);
 }
+
 .filter-search-box:focus-within {
   border-color: var(--accent);
 }
+
 .filter-search-box svg {
   color: var(--text-muted);
   flex-shrink: 0;
 }
+
 .filter-search-box input {
   flex: 1;
   border: none;
@@ -589,6 +648,7 @@ a:hover {
   color: var(--text-primary);
   outline: none;
 }
+
 .filter-search-box input::placeholder {
   color: var(--text-muted);
 }
@@ -599,6 +659,7 @@ a:hover {
   gap: 0.35rem;
   padding: 0 0.65rem 0.35rem;
 }
+
 .filter-action-btn {
   border: 1px solid var(--border-color);
   background: var(--bg-glass);
@@ -610,6 +671,7 @@ a:hover {
   cursor: pointer;
   transition: all var(--transition);
 }
+
 .filter-action-btn:hover {
   border-color: var(--border-hover);
   color: var(--text-primary);
@@ -624,16 +686,20 @@ a:hover {
   min-height: 80px;
   max-height: 220px;
 }
+
 .filter-options-list::-webkit-scrollbar {
   width: 5px;
 }
+
 .filter-options-list::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .filter-options-list::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
 }
+
 .filter-options-list::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.14);
 }
@@ -648,9 +714,11 @@ a:hover {
   transition: background var(--transition);
   user-select: none;
 }
+
 .filter-option:hover {
   background: rgba(255, 255, 255, 0.04);
 }
+
 .filter-option input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -664,10 +732,12 @@ a:hover {
   position: relative;
   transition: all var(--transition);
 }
+
 .filter-option input[type="checkbox"]:checked {
   background: var(--accent);
   border-color: var(--accent);
 }
+
 .filter-option input[type="checkbox"]:checked::after {
   content: '';
   position: absolute;
@@ -679,6 +749,7 @@ a:hover {
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
+
 .filter-option-label {
   font-size: 0.78rem;
   color: var(--text-primary);
@@ -687,6 +758,7 @@ a:hover {
   white-space: nowrap;
   flex: 1;
 }
+
 .filter-option-count {
   font-size: 0.68rem;
   color: var(--text-muted);
@@ -706,6 +778,7 @@ a:hover {
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+
 .filter-options-loading::after {
   content: '';
   display: inline-block;
@@ -726,6 +799,7 @@ a:hover {
   padding: 0.6rem 0.65rem;
   border-top: 1px solid var(--border-color);
 }
+
 .filter-apply-btn {
   flex: 1;
   padding: 0.4rem 0;
@@ -739,10 +813,12 @@ a:hover {
   cursor: pointer;
   transition: all var(--transition);
 }
+
 .filter-apply-btn:hover {
   background: #4c9aed;
   box-shadow: 0 2px 8px var(--accent-glow);
 }
+
 .filter-clear-btn {
   padding: 0.4rem 0.7rem;
   border: 1px solid var(--border-color);
@@ -754,6 +830,7 @@ a:hover {
   cursor: pointer;
   transition: all var(--transition);
 }
+
 .filter-clear-btn:hover {
   border-color: rgba(255, 100, 100, 0.2);
   color: #f85149;
@@ -795,21 +872,25 @@ a:hover {
   transition: all var(--transition);
   user-select: none;
 }
+
 .page-btn:hover:not(.active):not(:disabled) {
   border-color: var(--border-hover);
   color: var(--text-primary);
   background: var(--bg-glass);
 }
+
 .page-btn.active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
   font-weight: 600;
 }
+
 .page-btn:disabled {
   opacity: 0.3;
   cursor: not-allowed;
 }
+
 .page-ellipsis {
   color: var(--text-muted);
   padding: 0 0.3rem;
@@ -822,6 +903,7 @@ a:hover {
   padding: 4rem 1rem;
   animation: fadeIn 0.3s ease;
 }
+
 .empty-state svg {
   width: 64px;
   height: 64px;
@@ -829,11 +911,13 @@ a:hover {
   margin-bottom: 1rem;
   opacity: 0.4;
 }
+
 .empty-state p {
   font-size: 1.05rem;
   color: var(--text-secondary);
   margin-bottom: 0.3rem;
 }
+
 .empty-state span {
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -852,7 +936,9 @@ a:hover {
 
 /* --- Responsive --- */
 @media (max-width: 768px) {
-  html { font-size: 14px; }
+  html {
+    font-size: 14px;
+  }
 
   .header {
     flex-direction: column;
@@ -886,6 +972,7 @@ a:hover {
   .stats-bar {
     gap: 0.35rem;
   }
+
   .stat-chip {
     font-size: 0.72rem;
     padding: 0.3rem 0.55rem;

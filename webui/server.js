@@ -6,9 +6,13 @@
 const express = require("express");
 const { Pool } = require("pg");
 const path = require("path");
+const compression = require("compression");
 
 const app = express();
 const PORT = parseInt(process.env.PORT || "3000", 10);
+
+// Enable gzip/deflate compression for all responses
+app.use(compression());
 
 // PostgreSQL connection pool
 const pool = new Pool({
@@ -18,8 +22,11 @@ const pool = new Pool({
     max: 10,
 });
 
-// Serve static files
-app.use(express.static(path.join(__dirname, "public")));
+// Serve static files with cache headers (1 hour)
+app.use(express.static(path.join(__dirname, "public"), {
+    maxAge: '1h',
+    etag: true,
+}));
 
 // --- Allowed filter columns (whitelist to prevent SQL injection) ---
 const ALLOWED_FILTER_COLUMNS = [

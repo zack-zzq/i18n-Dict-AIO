@@ -1,6 +1,6 @@
 /**
  * i18n-Dict AIO — Frontend Application
- * Handles search, pagination, stats, and keyboard shortcuts.
+ * Handles search, pagination, stats, column filters, and keyboard shortcuts.
  */
 
 (function () {
@@ -23,12 +23,47 @@
     const statMods = document.getElementById("statMods");
     const statSync = document.getElementById("statSync");
 
+    // Filter elements
+    const filterDropdown = document.getElementById("filterDropdown");
+    const filterDropdownTitle = document.getElementById("filterDropdownTitle");
+    const filterDropdownClose = document.getElementById("filterDropdownClose");
+    const filterSearchInput = document.getElementById("filterSearchInput");
+    const filterSelectAll = document.getElementById("filterSelectAll");
+    const filterDeselectAll = document.getElementById("filterDeselectAll");
+    const filterOptionsList = document.getElementById("filterOptionsList");
+    const filterApplyBtn = document.getElementById("filterApplyBtn");
+    const filterClearBtn = document.getElementById("filterClearBtn");
+    const activeFiltersBar = document.getElementById("activeFiltersBar");
+    const activeFiltersList = document.getElementById("activeFiltersList");
+    const clearAllFiltersBtn = document.getElementById("clearAllFiltersBtn");
+
+    // --- Column label map ---
+    const COLUMN_LABELS = {
+        origin_name: "英文原文",
+        trans_name: "中文译文",
+        modid: "模组 ID",
+        key: "Translation Key",
+        version: "版本",
+    };
+
     // --- State ---
     let currentQuery = "";
     let currentPage = 1;
     let currentPageSize = 20;
     let debounceTimer = null;
     let abortController = null;
+
+    // Filter state: { column: Set of selected values } — only columns with active filters are present
+    let activeFilters = {};
+
+    // Current filter dropdown state
+    let filterState = {
+        column: null,
+        allValues: [],    // [{value, count}]
+        selected: new Set(),
+        loading: false,
+    };
+    let filterOverlay = null;
 
     // --- Init ---
     loadStats();
@@ -55,13 +90,17 @@
 
     // Keyboard shortcut: "/" to focus search
     document.addEventListener("keydown", (e) => {
-        if (e.key === "/" && document.activeElement !== searchInput) {
+        if (e.key === "/" && document.activeElement !== searchInput && !isFilterDropdownOpen()) {
             e.preventDefault();
             searchInput.focus();
             searchInput.select();
         }
-        if (e.key === "Escape" && document.activeElement === searchInput) {
-            searchInput.blur();
+        if (e.key === "Escape") {
+            if (isFilterDropdownOpen()) {
+                closeFilterDropdown();
+            } else if (document.activeElement === searchInput) {
+                searchInput.blur();
+            }
         }
     });
 
@@ -71,6 +110,64 @@
     });
     searchInput.addEventListener("blur", () => {
         if (!searchInput.value) searchKbd.style.display = "";
+    });
+
+    // --- Filter button clicks (event delegation) ---
+    document.addEventListener("click", (e) => {
+        const filterBtn = e.target.closest(".filter-btn");
+        if (filterBtn) {
+            e.stopPropagation();
+            const column = filterBtn.dataset.column;
+            if (isFilterDropdownOpen() && filterState.column === column) {
+                closeFilterDropdown();
+            } else {
+                openFilterDropdown(column, filterBtn);
+            }
+        }
+    });
+
+    // Filter dropdown internal events
+    filterDropdownClose.addEventListener("click", closeFilterDropdown);
+
+    filterSearchInput.addEventListener("input", () => {
+        renderFilterOptions();
+    });
+
+    filterSelectAll.addEventListener("click", () => {
+        const searchTerm = filterSearchInput.value.trim().toLowerCase();
+        for (const item of filterState.allValues) {
+            if (!searchTerm || item.value.toLowerCase().includes(searchTerm)) {
+                filterState.selected.add(item.value);
+            }
+        }
+        renderFilterOptions();
+    });
+
+    filterDeselectAll.addEventListener("click", () => {
+        const searchTerm = filterSearchInput.value.trim().toLowerCase();
+        for (const item of filterState.allValues) {
+            if (!searchTerm || item.value.toLowerCase().includes(searchTerm)) {
+                filterState.selected.delete(item.value);
+            }
+        }
+        renderFilterOptions();
+    });
+
+    filterApplyBtn.addEventListener("click", () => {
+        applyFilter();
+    });
+
+    filterClearBtn.addEventListener("click", () => {
+        clearColumnFilter(filterState.column);
+        closeFilterDropdown();
+    });
+
+    clearAllFiltersBtn.addEventListener("click", () => {
+        activeFilters = {};
+        updateFilterBtnStates();
+        updateActiveFiltersBar();
+        currentPage = 1;
+        performSearch();
     });
 
     // --- API calls ---
@@ -119,6 +216,14 @@
                 page: currentPage,
                 pageSize: currentPageSize,
             });
+
+            // Add active filters to params
+            for (const [col, values] of Object.entries(activeFilters)) {
+                if (values && values.size > 0) {
+                    params.set("filter_" + col, JSON.stringify([...values]));
+                }
+            }
+
             const resp = await fetch(`/api/search?${params}`, {
                 signal: abortController.signal,
             });
@@ -131,6 +236,27 @@
             }
         } finally {
             searchSpinner.classList.remove("active");
+        }
+    }
+
+    async function loadFilterValues(column) {
+        try {
+            const params = new URLSearchParams({ column });
+            if (currentQuery) {
+                params.set("q", currentQuery);
+            }
+            // Include other active filters so the values are contextual
+            for (const [col, values] of Object.entries(activeFilters)) {
+                if (col !== column && values && values.size > 0) {
+                    params.set("filter_" + col, JSON.stringify([...values]));
+                }
+            }
+            const resp = await fetch(`/api/filter-values?${params}`);
+            const data = await resp.json();
+            return data.values || [];
+        } catch (err) {
+            console.error("Failed to load filter values:", err);
+            return [];
         }
     }
 
@@ -227,6 +353,222 @@
         if (current < total - 2) pages.push("...");
         pages.push(total);
         return pages;
+    }
+
+    // --- Filter Dropdown Logic ---
+
+    function isFilterDropdownOpen() {
+        return filterDropdown.style.display !== "none";
+    }
+
+    async function openFilterDropdown(column, anchorBtn) {
+        // Close any existing dropdown
+        closeFilterDropdown();
+
+        filterState.column = column;
+        filterState.loading = true;
+        filterState.allValues = [];
+        filterState.selected = new Set(activeFilters[column] || []);
+
+        // Set title
+        filterDropdownTitle.textContent = `筛选: ${COLUMN_LABELS[column] || column}`;
+
+        // Clear search
+        filterSearchInput.value = "";
+
+        // Show loading state
+        filterOptionsList.innerHTML = '<div class="filter-options-loading">加载中</div>';
+
+        // Position & show
+        positionDropdown(anchorBtn);
+        filterDropdown.style.display = "flex";
+
+        // Create overlay
+        filterOverlay = document.createElement("div");
+        filterOverlay.className = "filter-overlay";
+        filterOverlay.addEventListener("click", closeFilterDropdown);
+        document.body.appendChild(filterOverlay);
+
+        // Focus search
+        setTimeout(() => filterSearchInput.focus(), 50);
+
+        // Load values
+        const values = await loadFilterValues(column);
+        filterState.allValues = values;
+        filterState.loading = false;
+
+        // If no active filter for this column, select all by default
+        if (!activeFilters[column] || activeFilters[column].size === 0) {
+            filterState.selected = new Set(values.map(v => v.value));
+        }
+
+        renderFilterOptions();
+    }
+
+    function positionDropdown(anchorBtn) {
+        const rect = anchorBtn.getBoundingClientRect();
+        const dropdownWidth = 280;
+        const dropdownMaxHeight = 400;
+
+        let left = rect.left;
+        let top = rect.bottom + 6;
+
+        // Keep within viewport bounds
+        if (left + dropdownWidth > window.innerWidth - 12) {
+            left = window.innerWidth - dropdownWidth - 12;
+        }
+        if (left < 12) left = 12;
+
+        if (top + dropdownMaxHeight > window.innerHeight - 12) {
+            top = rect.top - dropdownMaxHeight - 6;
+            if (top < 12) {
+                top = 12;
+            }
+        }
+
+        filterDropdown.style.left = left + "px";
+        filterDropdown.style.top = top + "px";
+    }
+
+    function closeFilterDropdown() {
+        filterDropdown.style.display = "none";
+        filterState.column = null;
+        if (filterOverlay) {
+            filterOverlay.remove();
+            filterOverlay = null;
+        }
+    }
+
+    function renderFilterOptions() {
+        const searchTerm = filterSearchInput.value.trim().toLowerCase();
+        const filtered = filterState.allValues.filter(item =>
+            !searchTerm || item.value.toLowerCase().includes(searchTerm)
+        );
+
+        if (filterState.loading) {
+            filterOptionsList.innerHTML = '<div class="filter-options-loading">加载中</div>';
+            return;
+        }
+
+        if (filtered.length === 0) {
+            filterOptionsList.innerHTML = '<div class="filter-options-empty">没有匹配的值</div>';
+            return;
+        }
+
+        filterOptionsList.innerHTML = "";
+        for (const item of filtered) {
+            const label = document.createElement("label");
+            label.className = "filter-option";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = filterState.selected.has(item.value);
+            checkbox.addEventListener("change", () => {
+                if (checkbox.checked) {
+                    filterState.selected.add(item.value);
+                } else {
+                    filterState.selected.delete(item.value);
+                }
+            });
+
+            const textSpan = document.createElement("span");
+            textSpan.className = "filter-option-label";
+            textSpan.textContent = item.value || "(空)";
+            textSpan.title = item.value;
+
+            const countSpan = document.createElement("span");
+            countSpan.className = "filter-option-count";
+            countSpan.textContent = formatNumber(item.count);
+
+            label.appendChild(checkbox);
+            label.appendChild(textSpan);
+            label.appendChild(countSpan);
+            filterOptionsList.appendChild(label);
+        }
+    }
+
+    function applyFilter() {
+        const column = filterState.column;
+        if (!column) return;
+
+        const allCount = filterState.allValues.length;
+        const selectedCount = filterState.selected.size;
+
+        // If all are selected, treat as no filter
+        if (selectedCount >= allCount) {
+            delete activeFilters[column];
+        } else if (selectedCount === 0) {
+            // Keep as empty selection — will return 0 results for this column
+            activeFilters[column] = new Set();
+        } else {
+            activeFilters[column] = new Set(filterState.selected);
+        }
+
+        updateFilterBtnStates();
+        updateActiveFiltersBar();
+        closeFilterDropdown();
+
+        currentPage = 1;
+        performSearch();
+    }
+
+    function clearColumnFilter(column) {
+        if (!column) return;
+        delete activeFilters[column];
+        updateFilterBtnStates();
+        updateActiveFiltersBar();
+        currentPage = 1;
+        performSearch();
+    }
+
+    function updateFilterBtnStates() {
+        document.querySelectorAll(".filter-btn").forEach(btn => {
+            const col = btn.dataset.column;
+            if (activeFilters[col] && activeFilters[col].size >= 0) {
+                btn.classList.add("active");
+            } else {
+                btn.classList.remove("active");
+            }
+        });
+    }
+
+    function updateActiveFiltersBar() {
+        const hasFilters = Object.keys(activeFilters).length > 0;
+        activeFiltersBar.style.display = hasFilters ? "" : "none";
+
+        if (!hasFilters) return;
+
+        activeFiltersList.innerHTML = "";
+        for (const [col, values] of Object.entries(activeFilters)) {
+            const count = values.size;
+            const label = COLUMN_LABELS[col] || col;
+
+            const chip = document.createElement("div");
+            chip.className = "active-filter-chip";
+
+            const chipLabel = document.createElement("span");
+            chipLabel.className = "chip-label";
+            chipLabel.textContent = label;
+
+            const chipText = document.createTextNode(
+                count <= 3
+                    ? `: ${[...values].join(", ")}`
+                    : `: ${count} 项已选`
+            );
+
+            const removeBtn = document.createElement("button");
+            removeBtn.className = "chip-remove";
+            removeBtn.textContent = "×";
+            removeBtn.title = `清除 ${label} 筛选`;
+            removeBtn.addEventListener("click", () => {
+                clearColumnFilter(col);
+            });
+
+            chip.appendChild(chipLabel);
+            chip.appendChild(chipText);
+            chip.appendChild(removeBtn);
+            activeFiltersList.appendChild(chip);
+        }
     }
 
     // --- Utilities ---

@@ -1,6 +1,6 @@
 /**
  * i18n-Dict-AIO WebUI Server
- * Express server providing search API and static frontend.
+ * Express server providing search API, column filter API, and static frontend.
  */
 
 const express = require("express");
@@ -21,10 +21,50 @@ const pool = new Pool({
 // Serve static files
 app.use(express.static(path.join(__dirname, "public")));
 
+// --- Allowed filter columns (whitelist to prevent SQL injection) ---
+const ALLOWED_FILTER_COLUMNS = [
+    "origin_name",
+    "trans_name",
+    "modid",
+    "key",
+    "version",
+];
+
+/**
+ * Parse filter parameters from request query.
+ * Filter params are named filter_<column> and contain a JSON array of allowed values.
+ * Returns { conditions: string[], params: any[], nextParamIndex: number }
+ */
+function parseFilters(query, startParamIndex) {
+    const conditions = [];
+    const params = [];
+    let idx = startParamIndex;
+
+    for (const col of ALLOWED_FILTER_COLUMNS) {
+        const raw = query[`filter_${col}`];
+        if (!raw) continue;
+
+        try {
+            const values = JSON.parse(raw);
+            if (!Array.isArray(values) || values.length === 0) continue;
+
+            // Use ANY($N) with an array parameter for efficient IN matching
+            conditions.push(`${col} = ANY($${idx})`);
+            params.push(values);
+            idx++;
+        } catch {
+            // Ignore malformed filter values
+        }
+    }
+
+    return { conditions, params, nextParamIndex: idx };
+}
+
 /**
  * GET /api/search
  * Fuzzy search across origin_name and trans_name.
  * Query params: q (search term), page (1-based), pageSize (default 20)
+ * Optional filter params: filter_origin_name, filter_trans_name, filter_modid, filter_key, filter_version
  */
 app.get("/api/search", async (req, res) => {
     try {
@@ -42,11 +82,26 @@ app.get("/api/search", async (req, res) => {
 
         const likePattern = `%${q}%`;
 
+        // Build WHERE clause
+        let whereParts = [
+            "(origin_name ILIKE $1 OR trans_name ILIKE $1 OR modid ILIKE $1)",
+        ];
+        let queryParams = [likePattern];
+
+        // Parse column filters (start at param index 2 since $1 is likePattern)
+        const filters = parseFilters(req.query, 2);
+        if (filters.conditions.length > 0) {
+            whereParts = whereParts.concat(filters.conditions);
+            queryParams = queryParams.concat(filters.params);
+        }
+
+        const whereClause = whereParts.join(" AND ");
+        const nextIdx = filters.nextParamIndex;
+
         // Count total matches
         const countResult = await pool.query(
-            `SELECT COUNT(*) AS total FROM dict
-       WHERE origin_name ILIKE $1 OR trans_name ILIKE $1 OR modid ILIKE $1`,
-            [likePattern]
+            `SELECT COUNT(*) AS total FROM dict WHERE ${whereClause}`,
+            queryParams
         );
         const total = parseInt(countResult.rows[0].total, 10);
 
@@ -54,15 +109,15 @@ app.get("/api/search", async (req, res) => {
         const dataResult = await pool.query(
             `SELECT id, origin_name, trans_name, modid, key, version, curseforge
        FROM dict
-       WHERE origin_name ILIKE $1 OR trans_name ILIKE $1 OR modid ILIKE $1
+       WHERE ${whereClause}
        ORDER BY
          GREATEST(
-           similarity(origin_name, $2),
-           similarity(trans_name, $2)
+           similarity(origin_name, $${nextIdx}),
+           similarity(trans_name, $${nextIdx})
          ) DESC,
          id ASC
-       LIMIT $3 OFFSET $4`,
-            [likePattern, q, pageSize, offset]
+       LIMIT $${nextIdx + 1} OFFSET $${nextIdx + 2}`,
+            [...queryParams, q, pageSize, offset]
         );
 
         res.json({
@@ -73,6 +128,79 @@ app.get("/api/search", async (req, res) => {
         });
     } catch (err) {
         console.error("Search error:", err);
+        res.status(500).json({ error: "Internal server error" });
+    }
+});
+
+/**
+ * GET /api/filter-values
+ * Returns distinct values and their counts for a given column,
+ * optionally filtered by the current search query and other active filters.
+ * Query params: column (required), q (optional search term),
+ *   and optional filter_<col> for cross-filter context.
+ */
+app.get("/api/filter-values", async (req, res) => {
+    try {
+        const column = (req.query.column || "").trim();
+
+        // Validate column name against whitelist
+        if (!ALLOWED_FILTER_COLUMNS.includes(column)) {
+            return res.status(400).json({ error: "Invalid column name" });
+        }
+
+        const q = (req.query.q || "").trim();
+
+        let whereParts = [];
+        let queryParams = [];
+        let paramIdx = 1;
+
+        // Apply search query filter (same as search endpoint)
+        if (q) {
+            const likePattern = `%${q}%`;
+            whereParts.push(
+                `(origin_name ILIKE $${paramIdx} OR trans_name ILIKE $${paramIdx} OR modid ILIKE $${paramIdx})`
+            );
+            queryParams.push(likePattern);
+            paramIdx++;
+        }
+
+        // Apply other column filters (cross-filtering: exclude the target column itself)
+        for (const col of ALLOWED_FILTER_COLUMNS) {
+            if (col === column) continue;
+            const raw = req.query[`filter_${col}`];
+            if (!raw) continue;
+
+            try {
+                const values = JSON.parse(raw);
+                if (!Array.isArray(values) || values.length === 0) continue;
+
+                whereParts.push(`${col} = ANY($${paramIdx})`);
+                queryParams.push(values);
+                paramIdx++;
+            } catch {
+                // Ignore malformed
+            }
+        }
+
+        const whereClause =
+            whereParts.length > 0 ? "WHERE " + whereParts.join(" AND ") : "";
+
+        const result = await pool.query(
+            `SELECT ${column} AS value, COUNT(*)::int AS count
+       FROM dict
+       ${whereClause}
+       GROUP BY ${column}
+       ORDER BY count DESC, ${column} ASC
+       LIMIT 500`,
+            queryParams
+        );
+
+        res.json({
+            column,
+            values: result.rows,
+        });
+    } catch (err) {
+        console.error("Filter values error:", err);
         res.status(500).json({ error: "Internal server error" });
     }
 });

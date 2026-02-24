@@ -86,19 +86,80 @@
           </select>
         </div>
       </div>
+      <div class="active-filters-bar" id="activeFiltersBar" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+        <span>已启用筛选：</span>
+        <div class="active-filters-list" id="activeFiltersList"></div>
+        <button class="clear-all-filters-btn" id="clearAllFiltersBtn" title="清除全部筛选">清除全部</button>
+      </div>
       <div class="table-wrapper">
         <table class="results-table">
           <thead>
             <tr>
-              <th>英文原文</th>
-              <th>中文译文</th>
-              <th>模组 ID</th>
-              <th class="hide-mobile">Translation Key</th>
-              <th>版本</th>
+              <th>
+                <div class="th-content">
+                  <span>英文原文</span>
+                  <button class="filter-btn" data-column="origin_name" title="筛选英文原文">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  </button>
+                </div>
+              </th>
+              <th>
+                <div class="th-content">
+                  <span>中文译文</span>
+                  <button class="filter-btn" data-column="trans_name" title="筛选中文译文">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  </button>
+                </div>
+              </th>
+              <th>
+                <div class="th-content">
+                  <span>模组 ID</span>
+                  <button class="filter-btn" data-column="modid" title="筛选模组 ID">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  </button>
+                </div>
+              </th>
+              <th class="hide-mobile">
+                <div class="th-content">
+                  <span>Translation Key</span>
+                  <button class="filter-btn" data-column="key" title="筛选 Translation Key">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  </button>
+                </div>
+              </th>
+              <th>
+                <div class="th-content">
+                  <span>版本</span>
+                  <button class="filter-btn" data-column="version" title="筛选版本">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  </button>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody id="resultsBody"></tbody>
         </table>
+      </div>
+      <!-- Filter Dropdown (shared, positioned dynamically) -->
+      <div class="filter-dropdown" id="filterDropdown" style="display:none;">
+        <div class="filter-dropdown-header">
+          <span class="filter-dropdown-title" id="filterDropdownTitle">筛选</span>
+          <button class="filter-dropdown-close" id="filterDropdownClose" title="关闭">&times;</button>
+        </div>
+        <div class="filter-search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="filterSearchInput" placeholder="搜索筛选值…" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="filter-actions-row">
+          <button class="filter-action-btn" id="filterSelectAll">全选</button>
+          <button class="filter-action-btn" id="filterDeselectAll">全不选</button>
+        </div>
+        <div class="filter-options-list" id="filterOptionsList"></div>
+        <div class="filter-dropdown-footer">
+          <button class="filter-apply-btn" id="filterApplyBtn">应用</button>
+          <button class="filter-clear-btn" id="filterClearBtn">清除筛选</button>
+        </div>
       </div>
       <div class="pagination" id="pagination"></div>
     </div>

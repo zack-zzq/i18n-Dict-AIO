@@ -106,11 +106,18 @@ app.get("/api/search", async (req, res) => {
         const whereClause = whereParts.join(" AND ");
         const nextIdx = filters.nextParamIndex;
 
-        // Single combined query: data + total count via window function
-        // Uses cheap CASE-WHEN relevance ranking instead of expensive similarity()
-        const dataResult = await pool.query(
-            `SELECT id, origin_name, trans_name, modid, key, version, curseforge,
-                    COUNT(*) OVER() AS _total
+        // Run capped count + data queries in parallel for maximum speed
+        const COUNT_CAP = 10001;
+
+        const countQuery = pool.query(
+            `SELECT COUNT(*) AS total FROM (
+               SELECT 1 FROM dict WHERE ${whereClause} LIMIT ${COUNT_CAP}
+             ) sub`,
+            queryParams
+        );
+
+        const dataQuery = pool.query(
+            `SELECT id, origin_name, trans_name, modid, key, version, curseforge
              FROM dict
              WHERE ${whereClause}
              ORDER BY
@@ -124,13 +131,13 @@ app.get("/api/search", async (req, res) => {
             [...queryParams, startsWithPattern, likePattern, pageSize, offset]
         );
 
-        const total = dataResult.rows.length > 0 ? parseInt(dataResult.rows[0]._total, 10) : 0;
-        // Remove _total from each row before sending to client
-        const rows = dataResult.rows.map(({ _total, ...row }) => row);
+        const [countResult, dataResult] = await Promise.all([countQuery, dataQuery]);
+        const total = parseInt(countResult.rows[0].total, 10);
 
         res.json({
-            data: rows,
+            data: dataResult.rows,
             total,
+            totalCapped: total >= COUNT_CAP,
             page,
             pageSize,
         });

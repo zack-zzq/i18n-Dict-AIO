@@ -115,18 +115,20 @@
     // Use mousedown so it fires before any focus changes
     document.addEventListener("mousedown", (e) => {
         if (!isFilterDropdownOpen()) return;
-        // If click is inside the dropdown, do nothing
+        // If click target is inside the dropdown, do nothing
         if (filterDropdown.contains(e.target)) return;
+        // If the target was detached from the DOM (e.g. re-render removed it),
+        // it was originally inside the dropdown — do NOT close
+        if (!document.body.contains(e.target)) return;
         // If click is on a filter button, let the filter-btn handler deal with it
         if (e.target.closest(".filter-btn")) return;
         // Otherwise close
         closeFilterDropdown();
     });
 
-    // Prevent clicks inside dropdown from bubbling to document
-    filterDropdown.addEventListener("mousedown", (e) => {
-        e.stopPropagation();
-    });
+    // Prevent ALL mouse events inside dropdown from bubbling to document
+    filterDropdown.addEventListener("mousedown", (e) => e.stopPropagation());
+    filterDropdown.addEventListener("click", (e) => e.stopPropagation());
 
     // --- Filter button clicks (event delegation) ---
     document.addEventListener("click", (e) => {
@@ -280,7 +282,7 @@
     // --- Rendering ---
 
     function renderResults(data) {
-        const { data: rows, total, page, pageSize } = data;
+        const { data: rows, total, totalCapped, page, pageSize } = data;
 
         if (total === 0) {
             resultsSection.style.display = "none";
@@ -294,7 +296,8 @@
         // Count
         const start = (page - 1) * pageSize + 1;
         const end = Math.min(page * pageSize, total);
-        resultsCount.textContent = `显示 ${formatNumber(start)}–${formatNumber(end)}，共 ${formatNumber(total)} 条结果`;
+        const totalText = totalCapped ? `${formatNumber(total - 1)}+` : formatNumber(total);
+        resultsCount.textContent = `显示 ${formatNumber(start)}–${formatNumber(end)}，共 ${totalText} 条结果`;
 
         // Table body — build all HTML in one pass, single innerHTML write
         const htmlParts = [];

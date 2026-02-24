@@ -2,6 +2,7 @@
 i18n-Dict-AIO Cron Worker
 Periodically syncs Dict-Sqlite.db from the latest GitHub release
 of VM-Chinese-translate-group/i18n-Dict-Extender into PostgreSQL.
+Supports Gotify push notifications on sync success or failure.
 """
 
 import os
@@ -10,6 +11,9 @@ import time
 import sqlite3
 import tempfile
 import logging
+import traceback
+from datetime import datetime, timezone
+
 import requests
 import psycopg2
 from psycopg2.extras import execute_values
@@ -31,6 +35,16 @@ ASSET_NAME = "Dict-Sqlite.db"
 
 BATCH_SIZE = 5000
 
+# --- Gotify ---
+GOTIFY_URL = os.environ.get("GOTIFY_URL", "")  # e.g. https://gotify.example.com
+GOTIFY_TOKEN = os.environ.get("GOTIFY_TOKEN", "")  # application token
+# Title template — available placeholders: {status}, {tag}, {timestamp}
+GOTIFY_TITLE_TEMPLATE = os.environ.get(
+    "GOTIFY_TITLE_TEMPLATE",
+    "[i18n-Dict] {status}",
+)
+GOTIFY_PRIORITY = int(os.environ.get("GOTIFY_PRIORITY", "5"))
+
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -43,7 +57,70 @@ logging.basicConfig(
 log = logging.getLogger("sync")
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Gotify notification helper
+# ---------------------------------------------------------------------------
+
+
+def _format_title(status: str, tag: str = "") -> str:
+    """Render the Gotify title template with available variables."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return GOTIFY_TITLE_TEMPLATE.format(
+        status=status,
+        tag=tag or "N/A",
+        timestamp=now,
+    )
+
+
+def notify_gotify(title: str, message: str, priority: int | None = None):
+    """Send a push notification via Gotify. Silently ignores if unconfigured."""
+    if not GOTIFY_URL or not GOTIFY_TOKEN:
+        return
+    url = f"{GOTIFY_URL.rstrip('/')}/message?token={GOTIFY_TOKEN}"
+    payload = {
+        "title": title,
+        "message": message,
+        "priority": priority if priority is not None else GOTIFY_PRIORITY,
+        "extras": {
+            "client::display": {"contentType": "text/markdown"},
+        },
+    }
+    try:
+        resp = requests.post(url, json=payload, timeout=15)
+        resp.raise_for_status()
+        log.info("Gotify notification sent: %s", title)
+    except Exception:
+        log.warning("Failed to send Gotify notification", exc_info=True)
+
+
+def notify_success(old_tag: str, new_tag: str, row_count: int):
+    """Push a success notification."""
+    title = _format_title("同步成功", new_tag)
+    message = (
+        f"### ✅ 词典同步完成\n\n"
+        f"- **旧版本**: `{old_tag or '(首次同步)'}`\n"
+        f"- **新版本**: `{new_tag}`\n"
+        f"- **导入词条数**: {row_count:,}\n"
+        f"- **时间**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"
+    )
+    notify_gotify(title, message)
+
+
+def notify_failure(tag: str, error: str):
+    """Push a failure notification."""
+    title = _format_title("同步失败", tag)
+    # Truncate error to avoid overly long messages
+    error_short = error[:500] + ("…" if len(error) > 500 else "")
+    message = (
+        f"### ❌ 词典同步失败\n\n"
+        f"- **目标版本**: `{tag or 'N/A'}`\n"
+        f"- **时间**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}\n"
+        f"- **错误信息**:\n```\n{error_short}\n```"
+    )
+    notify_gotify(title, message, priority=8)
+
+
+# ---------------------------------------------------------------------------
+# Database & download helpers
 # ---------------------------------------------------------------------------
 
 
@@ -152,6 +229,8 @@ def update_metadata(conn, tag: str):
 
 def sync_once():
     """Perform a single sync cycle."""
+    remote_tag = ""
+    local_tag = ""
     conn = get_pg_connection()
     try:
         local_tag = get_local_release_tag(conn)
@@ -173,7 +252,9 @@ def sync_once():
                 break
 
         if not asset_url:
-            log.error("Asset '%s' not found in release %s", ASSET_NAME, remote_tag)
+            error_msg = f"Asset '{ASSET_NAME}' not found in release {remote_tag}"
+            log.error(error_msg)
+            notify_failure(remote_tag, error_msg)
             return
 
         # Download to temp file
@@ -190,15 +271,27 @@ def sync_once():
                 remote_tag,
                 row_count,
             )
+            # 🔔 Notify success
+            notify_success(local_tag, remote_tag, row_count)
         finally:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
+    except Exception:
+        error_msg = traceback.format_exc()
+        log.exception("Sync failed")
+        # 🔔 Notify failure
+        notify_failure(remote_tag or "unknown", error_msg)
+        raise
     finally:
         conn.close()
 
 
 def main():
     log.info("i18n-Dict-AIO Worker starting (interval=%ds)", SYNC_INTERVAL)
+    if GOTIFY_URL and GOTIFY_TOKEN:
+        log.info("Gotify notifications enabled → %s", GOTIFY_URL)
+    else:
+        log.info("Gotify notifications disabled (GOTIFY_URL/GOTIFY_TOKEN not set)")
     while True:
         try:
             sync_once()

@@ -56,6 +56,10 @@ docker compose --profile webui up -d
 | `SYNC_INTERVAL` | `3600` | 同步间隔（秒） |
 | `GITHUB_TOKEN` | 空 | GitHub Token，可提高 API 速率限制 |
 | `WEBUI_PORT` | `3000` | WebUI 端口 |
+| `GOTIFY_URL` | 空 | Gotify 服务器地址（如 `https://gotify.example.com`） |
+| `GOTIFY_TOKEN` | 空 | Gotify Application Token |
+| `GOTIFY_TITLE_TEMPLATE` | `[i18n-Dict] {status}` | 通知标题模板，支持 `{status}` `{tag}` `{timestamp}` 占位符 |
+| `GOTIFY_PRIORITY` | `5` | Gotify 消息优先级（失败通知固定为 8） |
 
 ## 查看日志
 

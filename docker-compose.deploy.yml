@@ -33,6 +33,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-i18n_dict}
       SYNC_INTERVAL: ${SYNC_INTERVAL:-3600}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GOTIFY_URL: ${GOTIFY_URL:-}
+      GOTIFY_TOKEN: ${GOTIFY_TOKEN:-}
+      GOTIFY_TITLE_TEMPLATE: ${GOTIFY_TITLE_TEMPLATE:-[i18n-Dict] {status}}
+      GOTIFY_PRIORITY: ${GOTIFY_PRIORITY:-5}
 
   webui:
     image: ghcr.io/${GITHUB_REPOSITORY:-zack-zzq/i18n-dict-aio}/webui:latest

@@ -1,7 +1,7 @@
 """
 i18n-Dict-AIO Cron Worker
 Periodically syncs Dict-Sqlite.db from the latest GitHub release
-of VM-Chinese-translate-group/i18n-Dict-Extender into PostgreSQL.
+of zack-zzq/i18n-Dict-Merged into PostgreSQL.
 Supports Gotify push notifications on sync success or failure.
 """
 
@@ -29,7 +29,7 @@ DATABASE_URL = os.environ.get(
 SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "3600"))  # seconds
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 
-REPO = "VM-Chinese-translate-group/i18n-Dict-Extender"
+REPO = "zack-zzq/i18n-Dict-Merged"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET_NAME = "Dict-Sqlite.db"
 

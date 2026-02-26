@@ -2,7 +2,7 @@
 
 [![Build and Publish Docker Images](https://github.com/zack-zzq/i18n-Dict-AIO/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/zack-zzq/i18n-Dict-AIO/actions/workflows/docker-publish.yml)
 
-Minecraft 模组翻译词典一体化服务。自动同步 [VM-Chinese-translate-group/i18n-Dict-Extender](https://github.com/VM-Chinese-translate-group/i18n-Dict-Extender) 的最新词典数据，并提供美观的 Web 搜索界面。
+Minecraft 模组翻译词典一体化服务。自动同步 [zack-zzq/i18n-Dict-Merged](https://github.com/zack-zzq/i18n-Dict-Merged) 的最新词典数据，并提供美观的 Web 搜索界面。
 
 ## 架构
 
@@ -73,6 +73,6 @@ docker compose logs -f
 
 ## 数据来源
 
-词典数据源自 [CFPA 社区翻译项目](https://github.com/CFPAOrg/Minecraft-Mod-Language-Package) 及 [i18n-Dict-Extender](https://github.com/VM-Chinese-translate-group/i18n-Dict-Extender)。
+词典数据源自 [CFPA 社区翻译项目](https://github.com/CFPAOrg/Minecraft-Mod-Language-Package) 及 [i18n-Dict-Merged](https://github.com/zack-zzq/i18n-Dict-Merged)。
 
 词典数据采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 授权。本项目代码采用 [MIT](LICENSE) 许可。
